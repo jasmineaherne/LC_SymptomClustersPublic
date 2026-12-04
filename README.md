@@ -1,5 +1,6 @@
 # LC_SymptomClusters
-[![DOI](https://zenodo.org/badge/1354579884.svg)](https://doi.org/10.5281/zenodo.22251745)
+[![DOI](https://zenodo.org/badge/1354579884.svg)](https://doi.org/10.5281/zenodo.22251744)
+
 ## Overview
 Data that received SRS output clearance and custom code written to support the paper "Symptom clusters in Long COVID in the UK: prospective community-based cohort study using unsupervised machine learning" by Aherne et al. The paper examines symptom 
 co-occurence in long COVID using the Office for National Statistics UK COVID-19 Infection survey. It first examines all responses indicating a long COVID experience and then looks at responses stratified by time-since-onset of long COVID.
