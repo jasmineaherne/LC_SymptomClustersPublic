@@ -1,5 +1,5 @@
 ####
-# This script looks at symptom clustering in long COVID.
+# This script looks at symptom co-occurrence in long COVID.
 # First the Jaccard distance matrices are loaded.
 # Then we plot heatmaps to visualise these matrices.
 # Then NMDS and hierarchical clustering using complete linkage are respectively
@@ -7,6 +7,9 @@
 ####
 
 # ---- Setting up ----
+
+## Set seed
+set.seed(123)
 
 ## Check files.
 list.files(path = getwd())
@@ -27,51 +30,53 @@ library(vegan) # Non-metric MDS via metaMDS
 
 # ---- Set plotting themes for each plot type ----
 
+font_base = 8 # Axis text, legend text, symptom labels
+font_title = 9 # Legend titles and subtitles
+font_tag = 10  # Panel labels 
+font_repel = 2.8 # geom_text_repel()
+font_dend  = 2.8 # geom_text()
+
 ## Heatmap theme.
-heatmap_theme =   theme_minimal() +
+heatmap_theme = theme_minimal(base_size = font_base) +
   theme(
-    plot.subtitle = element_text(size = 10),
+    plot.subtitle = element_text(size = font_title),
     axis.text.y = element_blank(),
     axis.title.y = element_blank(),
     axis.ticks.y = element_blank(),
+    axis.title.x = element_text(size = font_base),
     axis.text.x = element_text(
       angle = 90,
       hjust = 1,
       vjust = 0.5,
-      size = 8)
-    )
+      size = font_base
+    ),
+    legend.title = element_text(size = font_title),
+    legend.text = element_text(size = font_base)
+  )
 
 ## NMDS plot theme.
-nmds_theme = theme_bw() +
+nmds_theme = theme_bw(base_size = font_base) +
   theme(
     panel.grid.major = element_blank(),
     panel.grid.minor = element_blank(),
-    legend.title = element_text(size = 10),
-    legend.text = element_text(size = 10),
+    plot.subtitle = element_text(size = font_title),
+    axis.title = element_text(size = font_base),
+    axis.text = element_text(size = font_base),
+    legend.title = element_text(size = font_title),
+    legend.text = element_text(size = font_base),
     legend.position = "right"
-    )
+  )
 
 ## Dendrogram theme.
 dend_theme = theme(
-  plot.subtitle = element_text(size = 10, margin = margin(b = 2)),
-  legend.title = element_text(size = 10),
-  legend.text = element_text(size = 10)
+  text = element_text(size = font_base),
+  plot.subtitle = element_text(
+    size = font_title,
+    margin = margin(b = 2)
+  ),
+  legend.title = element_text(size = font_title),
+  legend.text = element_text(size = font_base)
   )
-  
-# ---- Write functions ----
-
-## Function to save plots.
-save_plot = function(filename, plot){
-  ggsave(
-    filename = filename,
-    plot = plot,
-    width = 170,
-    height = 225,
-    units = "mm",
-    dpi = 300,
-    device = cairo_pdf
-  )
-}
 
 # ---- Load data ----
 ## Load the long COVID data files and write the different data pieces to objects.
@@ -190,59 +195,85 @@ hm_all = ggplot(data = df_long, (aes(x = variable, y = X))) +
   # Sort legend
   theme(
     legend.direction = "vertical", 
-    legend.position = "right",
-    legend.text = element_text(size = 10),
-    legend.title = element_text(size = 10),
-    axis.text.x = element_text(size = 8)
+    legend.position = "right"
     )
 
 ###### By month ######
 
-## Code does not change for each stratified month so we can reuse the code block
-## and just change the month-since-onset number in the relevant places.
-## Label them m0, m3, m6, m12, m18, m24 for each respective month-since-onset.
-
-## Load the relevant month-since-onset distance matrix.
-df = dists_mth0
-
-## Melt the data into the correct format and sort out the labels.
-df$X = symptoms[[1]]
-df_long = melt(df)
-df_long$X = factor(df_long$X, levels = symptoms[[1]])
-df_long$variable = factor(df_long$variable, levels = rev(symptoms[[1]]))
-
-## Plot
-d0 = ggplot(data = df_long, (aes(x = variable, y = X))) +
-  # Heatmap cells
-  geom_tile(aes(fill = value)) +
-  # Add theme
-  heatmap_theme +
-  # Colour scheme
-  scale_fill_viridis_c(option = "magma", limits = c(0, 1), na.value = "grey") +
-  # Sort out the labels
-  scale_x_discrete(labels = rev(symptoms[[3]])) +
-  labs(
-    fill = "Jaccard distance",
-    x = "Symptom",
-    subtitle = "Month 0"
+## Function to plot month-specific heatmaps.
+make_heatmap = function(month) {
+  
+  ## Load relevant distance matrix.
+  df = get(paste0("dists_mth", month))
+  
+  ## Melt data and sort labels.
+  df$X = symptoms[[1]]
+  df_long = melt(df)
+  
+  df_long$X = factor(
+    df_long$X,
+    levels = symptoms[[1]]
   )
+  
+  df_long$variable = factor(
+    df_long$variable,
+    levels = rev(symptoms[[1]])
+  )
+  
+  ## Plot.
+  ggplot(data = df_long, aes(x = variable, y = X)) +
+    geom_tile(aes(fill = value)) +
+    heatmap_theme +
+    scale_fill_viridis_c(
+      option = "magma",
+      limits = c(0, 1),
+      na.value = "grey"
+    ) +
+    scale_x_discrete(labels = rev(symptoms[[3]])) +
+    labs(
+      fill = "Jaccard distance",
+      x = "Symptom",
+      subtitle = paste("Month", month)
+    )
+}
+
+## Use function to create plots for each month.
+hm0 = make_heatmap(0)
+hm3 = make_heatmap(3)
+hm6 = make_heatmap(6)
+hm12 = make_heatmap(12)
+hm18 = make_heatmap(18)
+hm24 = make_heatmap(24)
 
 ## Combine plots in order of month-since-onset
-hm_mth = (d0 + d3) / (d6 + d12) / (d18 + d24) +
+hm_mth = (hm0 + hm3) / (hm6 + hm12) / (hm18 + hm24) +
   plot_layout(guides = "collect") &
   theme(
-    legend.direction = "vertical",
-    legend.text = element_text(size = 10),
-    legend.title = element_text(size = 10)
+    legend.direction = "vertical"
     ) &
   ## from ggpubr to merge labels so they do not appear on every plot.
   clean_theme()
 
 ## Clean up the combined plots so that labels only show on the bottom plots.
-hm_mth[[3]][[1]] = hm_mths[[3]][[1]] + 
-  theme(axis.text.x = element_text(size = 8, angle = 90, vjust = 0.5, hjust = 1))
-hm_mth[[3]][[2]] = hm_mths[[3]][[2]] + 
-  theme(axis.text.x = element_text(size = 8, angle = 90, vjust = 0.5, hjust = 1))
+hm_mth[[3]][[1]] = hm_mth[[3]][[1]] + 
+  theme(
+    axis.text.x = element_text(
+      size = font_base,
+      angle = 90,
+      vjust = 0.5,
+      hjust = 1
+    )
+  )
+
+hm_mth[[3]][[2]] = hm_mth[[3]][[2]] + 
+  theme(
+    axis.text.x = element_text(
+      size = font_base,
+      angle = 90,
+      vjust = 0.5,
+      hjust = 1
+    )
+  )
 
 # ---- NMDS ----
 
@@ -254,8 +285,12 @@ hm_mth[[3]][[2]] = hm_mths[[3]][[2]] +
 ## Load the all responses jaccard distance matrix.
 df = dists_all
 
-## Load the symptom counts and calculate proportions.
-proportions = round(counts_all[[1]]*100/n_all, 0)
+## Calculate symptom proportions, retaining symptom names.
+proportions = symptoms %>%
+  mutate(
+    proportion = round(counts_all[[1]]*100/n_all, 0)
+  ) %>%
+  select(symptom, proportion)
 
 ## Change the data into distance object as required by the function we will use.
 df = as.dist(df)
@@ -264,18 +299,18 @@ df = as.dist(df)
 nmds = metaMDS(
   comm = df,
   k = 2,                 ## reduces to 2-dimensions
-  trymax = 100,          ## tries maximum 100 iterations
+  trymax = 100,          ## tries maximum 100 random starts
   autotransform = FALSE, ## turns off data transformations
   wascores = FALSE,      ## turns off species scores calculation for ecological data
-  trace = TRUE           ## will print the iteration number as it runs
+  trace = TRUE           ## will print the start number as it runs
   )
 
 ## Put the resulting NMDS co-ordinates into the correct format and sort out the labels.
 nmds_coords = as.data.frame(scores(nmds, display = "sites"))
 nmds_coords$symptom = rownames(nmds_coords)
-nmds_coords$proportion = proportions
-nmds_coords = nmds_coords %>% 
-  left_join(symptoms, by = "symptom")
+nmds_coords = nmds_coords %>%
+  left_join(symptoms, by = "symptom") %>%
+  left_join(proportions, by = "symptom")
 
 # Plot
 m_all = ggplot(nmds_coords, aes(x = NMDS1, y = NMDS2)) +
@@ -291,26 +326,32 @@ m_all = ggplot(nmds_coords, aes(x = NMDS1, y = NMDS2)) +
   geom_text_repel(
     aes(label = label),
     colour = "black",
-    size = 2,
+    size = font_repel,
     segment.color = "red",       
     segment.size = 0.5,
     min.segment.length = 0, 
     max.overlaps = Inf,
-    box.padding = 0.5,           
-    point.padding = 0.3          
+    box.padding = 0.5,
+    point.padding = 0.3,
+    force = 4,
+    force_pull = 0.2
   ) +
   # Specify point sizes
   scale_size_continuous(
     name = "Proportion %",
     limits = c(0, 80),                
     breaks = c(20, 40, 60, 80),   
-    range = c(1, 2.5)
+    range = c(2, 4)
   ) +
   # Sort legend
-  guides(colour = guide_legend(override.aes = list(size = 2.5, alpha = 1))) +
+  guides(
+    colour = guide_legend(order = 1, override.aes = list(size = 2.5, alpha = 1)),
+    size = guide_legend(order = 2)
+  ) +
+  # Sort title
   labs(
     subtitle = paste("Stress:", round(nmds$stress, 3)),
-    colour = "Symptom type",
+    colour = "Symptom category",
     size = "Proportion %",
     x = "MDS 1",
     y = "MDS 2"
@@ -318,110 +359,115 @@ m_all = ggplot(nmds_coords, aes(x = NMDS1, y = NMDS2)) +
 
 ###### By month ######
 
-## Code does not change for each stratified month so we can reuse the code block
-## and just change the month-since-onset number in the relevant places.
-## Label them m0, m3, m6, m12, m18, m24 for each respective month-since-onset.
+## Function to plot month-specific NMDS plot.
+make_nmds = function(month) {
+  
+  ## Load relevant objects.
+  df = get(paste0("dists_mth", month))
+  counts = get(paste0("counts_mth", month))
+  n = get(paste0("n", month))
+  
+  ## Identify symptoms available at this month.
+  keep = !is.na(counts[[1]])
+  
+  ## Keep the same symptoms in rows and columns of distance matrix.
+  df = df[keep, keep]
+  
+  ## Calculate symptom proportions, retaining symptom names.
+  proportions = symptoms[keep,] %>%
+    mutate(
+      proportion = round(counts[[1]][keep] * 100 / n, 0)
+    ) %>%
+    select(symptom, proportion)
+  
+  ## Convert to distance object.
+  df = as.dist(df)
 
-## Load the relevant month-since-onset distance matrix. 
-## Filter for missing data as 24 months matrix does not include all of the symptoms.
-df = dists_mth0 %>% 
-  filter(if_any(everything(),~ !is.na(.))) %>% 
-  select(where(~ !all(is.na(.))))
+  ## Run NMDS.
+  nmds = metaMDS(
+    comm = df,
+    k = 2,                 ## reduces to 2-dimensions
+    trymax = 100,          ## tries maximum 100 random starts
+    autotransform = FALSE, ## turns off data transformations
+    wascores = FALSE,      ## turns off species scores calculation for ecological data
+    trace = TRUE           ## will print the start number as it runs
+    )
 
-## Load the symptom counts and calculate proportions.
-proportions = round(counts_mth0[[1]][!is.na(counts_mth0[[1]])]*100/n0, 0)
+  ## Put the resulting NMDS co-ordinates into the correct format and sort labels.
+  nmds_coords = as.data.frame(scores(nmds, display = "sites"))
+  nmds_coords$symptom = rownames(nmds_coords)
+  nmds_coords = nmds_coords %>%
+    left_join(symptoms, by = "symptom") %>%
+    left_join(proportions, by = "symptom")
 
-## Change data into distance object as required by the function we will use.
-df = as.dist(df)
-
-## Run NMDS.
-nmds = metaMDS(
-  comm = df,
-  k = 2,                 ## reduces to 2-dimensions
-  trymax = 100,          ## tries maximum 100 iterations
-  autotransform = FALSE, ## turns off data transformations
-  wascores = FALSE,      ## turns off species scores calculation for ecological data
-  trace = TRUE           ## will print the iteration number as it runs
-  )
-
-## Put the resulting NMDS co-ordinates into the correct format and sort labels.
-nmds_coords = as.data.frame(scores(nmds, display = "sites"))
-nmds_coords$symptom = rownames(nmds_coords)
-nmds_coords$proportion = proportions
-nmds_coords = nmds_coords %>% 
-  left_join(symptoms, by = "symptom")
-
-# Plot
-m0 = ggplot(nmds_coords, aes(x = NMDS1, y = NMDS2)) +
-  #Reference lines
-  geom_vline(xintercept = 0, linetype = "dashed", color = "grey80") +
-  geom_hline(yintercept = 0, linetype = "dashed", color = "grey80") +
-  # Points
-  geom_point(aes(colour = Category, size = proportion), alpha = 1) +
-  scale_color_viridis_d(end = 0.85) +
-  # Add theme
-  nmds_theme +
-  # Sort out label placement, size, etc
-  geom_text_repel(
-    aes(label = label),
-    colour = "black",
-    size = 2,
-    segment.color = "red",       
-    segment.size = 0.5,
-    min.segment.length = 0, 
-    max.overlaps = Inf,
-    box.padding = 0.5,           
-    point.padding = 0.3          
+  # Plot
+  ggplot(nmds_coords, aes(x = NMDS1, y = NMDS2)) +
+    #Reference lines
+    geom_vline(xintercept = 0, linetype = "dashed", color = "grey80") +
+    geom_hline(yintercept = 0, linetype = "dashed", color = "grey80") +
+    # Points
+    geom_point(aes(colour = Category, size = proportion), alpha = 1) +
+    scale_color_viridis_d(end = 0.85) +
+    # Add theme
+    nmds_theme +
+    # Sort out label placement, size, etc
+    geom_text_repel(
+      aes(label = label),
+      colour = "black",
+      size = font_repel,
+      segment.color = "red",       
+      segment.size = 0.4,
+      min.segment.length = 0, 
+      max.overlaps = Inf,
+      box.padding = 0.5,
+      point.padding = 0.3,
+      force = 4,
+      force_pull = 0.2,
+      max.time = 10
+      ) +
+    # Specify point sizes
+    scale_size_continuous(
+      name = "Proportion %",
+      limits = c(0, 80),
+      breaks = c(20, 40, 60, 80),
+      range = c(2, 4)
     ) +
-  # Sort legend
-  guides(colour = guide_legend(override.aes = list(size = 2.5, alpha = 1))) +
-  labs(
-    subtitle = paste("Month 0      /     Stress:", round(nmds$stress, 3)),
-    colour = "Symptom type",
-    size = "Proportion %",
-    x = "MDS 1",
-    y = "MDS 2"
+    # Sort legend
+    guides(
+      colour = guide_legend(order = 1, override.aes = list(size = 2.5, alpha = 1)),
+      size = guide_legend(order = 2)
+      ) +
+    # Sort title
+    labs(
+      subtitle = paste("Month", month,"      /     Stress:", round(nmds$stress, 3)),
+      colour = "Symptom category",
+      size = "Proportion %",
+      x = "MDS 1",
+      y = "MDS 2"
+      )
+}
+
+## Use function to create plots for each month.
+m0 = make_nmds(0)
+m3 = make_nmds(3)
+m6 = make_nmds(6)
+m12 = make_nmds(12)
+m18 = make_nmds(18)
+m24 = make_nmds(24)
+
+## Create function for combining NMDS plots.
+nmds_combine = function(p1, p2) {
+  (p1 + p2) +
+    plot_layout(
+      ncol = 1,
+      guides = "collect"
     )
+}
 
-## Specify layout of combined plot.
-design = "
-AB
-CL
-"
-
-## Combine plots for mths 0 to 6 in order of month-since-onset.
-m_mth0_6 = (m0 +  m3 + m6 + guide_area()) +
-  plot_layout(
-    design = design,
-    guides = "collect"
-    ) &
-  theme(
-    axis.text.x = element_text(size = 8),
-    axis.text.y = element_text(size = 8, margin = margin(r = 4)),
-  ) &
-  scale_size_continuous(
-    name = "Proportion %",
-    limits = c(0, 80),                
-    breaks = c(20, 40, 60, 80),   
-    range = c(1, 2.5)
-    )
-
-## Combine plots for mths 12 to 24 in order of month-since-onset.
-m_mth12_24 = (m12 +  m18 + m24 + guide_area()) +
-  plot_layout(
-    design = design,
-    guides = "collect"
-  ) &
-  theme(
-    axis.text.x = element_text(size = 8),
-    axis.text.y = element_text(size = 8, margin = margin(r = 4)),
-  ) &
-  scale_size_continuous(
-    name = "Proportion %",
-    limits = c(0, 80),                
-    breaks = c(20, 40, 60, 80),   
-    range = c(1, 2.5)
-  )
+## Create combined plots.
+m_mth0_3 = nmds_combine(m0, m3)
+m_mth6_12 = nmds_combine(m6, m12)
+m_mth18_24 = nmds_combine(m18, m24)
 
 # ---- Hierarchical clustering ----
 
@@ -430,18 +476,24 @@ m_mth12_24 = (m12 +  m18 + m24 + guide_area()) +
 
 ###### All ######
 
-## Load the all responses jaccard distance matrix.
+## Load the all responses Jaccard distance matrix.
 df = dists_all
 
-## Load the symptom counts and calculate proportions.
-proportions = as.numeric(unlist(round(counts_all[[1]]*100/n_all, 0)))
+## Run the hierarchical clustering algorithm.
+hc = dendro_data(hclust(as.dist(df), method = "complete"))
 
-## Run the hierarchical clustering algorithm and sort out the labels.
-## Add the proportions to this dataframe too.
-hc = dendro_data(hclust(as.dist(df)), method = "complete")
+## Load the symptom counts and calculate proportions.
+proportions = symptoms %>%
+  mutate(
+    proportion = round(counts_all[[1]]*100/n_all, 0)
+  ) %>%
+  select(symptom, proportion)
+
+## Sort labels
 labels = label(hc) %>% 
   rename(symptom = label) %>% 
-  left_join(mutate(symptoms, proportion = proportions), by = "symptom")
+  left_join(symptoms, by = "symptom") %>% 
+  left_join(proportions, by = "symptom")
 
 ## Plot
 d_all = ggplot() +
@@ -450,116 +502,184 @@ d_all = ggplot() +
                aes(x = x, y = y, xend = xend, yend = yend)) +
   # Points
   geom_point(data = labels, 
-             aes(x = x, y = -0.5, colour = Category, size = proportions)) +
-  # Plot theme
-  dend_theme +
+             aes(x = x, y = -0.03, colour = Category, size = proportion)) +
   # Colour scheme
   scale_color_viridis_d(end = 0.85) +
   # Sort out the labels
-  geom_text(data = labels, 
-            aes(x = x, y = -0.045, label = label), 
-            hjust = 1, size = 2.5) +
+  geom_text(
+    data = labels, 
+    aes(x = x, y = -0.06, label = label), 
+    hjust = 1, 
+    size = font_dend
+    ) +
+  scale_y_continuous(
+    limits = c(-0.4, NA)
+  ) +
   # Legend
   scale_size_continuous(
     name = "Proportion %",
     limits = c(0, 80),                
     breaks = c(20, 40, 60, 80),   
-    range = c(1, 2.5)
+    range = c(2, 4)
   ) +
-  guides(colour = guide_legend(override.aes = list(size = 2.5, alpha = 1))) +
+  guides(
+    colour = guide_legend(
+      override.aes = list(size = 2.5, alpha = 1))
+  ) +
   theme(
     legend.position = "none" ## Turn off legend for combining plots later
   ) +
   # Turn dendrogram on its side
   coord_flip() +
   # Theme from the ggdendro package
-  theme_dendro()
+  theme_dendro() +
+  # Plot theme
+  dend_theme
 
 ###### By month ######
 
-## Code does not change for each stratified month so we can reuse the code block
-## and just change the month-since-onset number in the relevant places.
-## Label them m0, m3, m6, m12, m18, m24 for each respective month-since-onset.
+## Function to plot month-specific dendrograms.
+make_dendrogram = function(month) {
+  
+  ## Load relevant objects.
+  df = get(paste0("dists_mth", month))
+  counts = get(paste0("counts_mth", month))
+  n = get(paste0("n", month))
 
-## Load the relevant month-since-onset distance matrix. 
-## Filter for missing data as 24 months matrix does not include all of the symptoms.
-df = dists_mth0 %>% 
-  filter(if_any(everything(),~ !is.na(.))) %>% 
-  select(where(~ !all(is.na(.))))
+  ## Identify symptoms available at this month.
+  keep = !is.na(counts[[1]])
+  
+  ## Keep the same symptoms in rows and columns of distance matrix.
+  df = df[keep, keep]
+  
+  ## Load the symptom counts and calculate proportions.
+  proportions = symptoms[keep,] %>%
+    mutate(
+      proportion = round(counts[[1]][keep] * 100 / n, 0)
+    ) %>%
+    select(symptom, proportion)
 
-## Load the symptom counts and calculate proportions.
-proportions = as.numeric(unlist(round(counts_mth0[[1]][!is.na(counts_mth0[[1]])]*100/n0, 0)))
+  ## Run the hierarchical clustering algorithm
+  hc = dendro_data(hclust(as.dist(df), method = "complete"))
+  
+  ## Sort labels
+  labels = label(hc) %>% 
+    rename(symptom = label) %>% 
+    left_join(symptoms, by = "symptom") %>% 
+    left_join(proportions, by = "symptom")
 
-## Run the hierarchical clustering algorithm and sort labels
-hc = dendro_data(hclust(as.dist(df)), method = "complete")
-labels = label(hc) %>% 
-  rename(symptom = label) %>% 
-  left_join(symptoms, by = "symptom") %>% 
-  arrange(factor(symptom, levels = unique(symptoms$symptom)))
+  ## Plot
+  ggplot() +
+    # Dendrogram
+    geom_segment(data = segment(hc), 
+                 aes(x = x, y = y, xend = xend, yend = yend)) +
+    # Points
+    geom_point(data = labels, 
+               aes(x = x, y = -0.03, colour = Category, size = proportion)) +
+    # Colour theme
+    scale_color_viridis_d(
+      end = 0.85,
+      name = "Symptom category"
+      ) +
+    # Point sizes based on symptom proportion
+    scale_size_continuous(
+      name = "Proportion %",
+      limits = c(0, 80),
+      breaks = c(20, 40, 60, 80),
+      range = c(2, 4)
+    ) +
+    # Sort out the labels
+    geom_text(
+      data = labels, 
+      aes(x = x, y = -0.06, label = label), 
+      hjust = 1,
+      size = font_dend
+    ) +
+    scale_y_continuous(
+      limits = c(-0.4, NA)
+    ) +
+    # Legend
+    guides(
+      colour = guide_legend(
+        order = 1,
+        override.aes = list(size = 2.5, alpha = 1)
+      ),
+      size = guide_legend(
+        order = 2
+      )
+    ) +
+    # Title
+    labs(
+      subtitle = paste("Month", month)
+    ) +
+    # Turn dendrogram on its side
+    coord_flip() +
+    # Theme from the ggdendro package
+    theme_dendro() +
+    # Plot theme
+    dend_theme
+}
 
-## Add the proportions to this dataframe.
-labels$proportion = proportions
+## Use function to create plots for each month.
+d0 = make_dendrogram(0)
+d3 = make_dendrogram(3)
+d6 = make_dendrogram(6)
+d12 = make_dendrogram(12)
+d18 = make_dendrogram(18)
+d24 = make_dendrogram(24)
 
-## Plot
-d0 = ggplot() +
-  # Dendrogram
-  geom_segment(data = segment(hc), 
-               aes(x = x, y = y, xend = xend, yend = yend)) +
-  # Points
-  geom_point(data = labels, 
-             aes(x = x, y = -0.5, colour = Category, size = proportion)) +
-  # Plot theme
-  dend_theme +
-  # Colour theme
-  scale_color_viridis_d(end = 0.85) +
-  # Sort out the labels
-  geom_text(data = labels, 
-            aes(x = x, y = -0.04, label = label), 
-            hjust = 1, size = 2.6) +
-  # Legend
-  guides(colour = guide_legend(override.aes = list(size = 2.5, alpha = 1))) +
-  labs(
-    subtitle = paste("Month 0")
-  ) +
-  # Turn dendrogram on its side
-  coord_flip() +
-  # Theme from the ggdendro package
-  theme_dendro()
+## Create function to combine dendrograms.
+dend_combine = function(p1, p2) {
+  (p1 + p2) +
+    plot_layout(
+      ncol = 1,
+      guides = "collect"
+    ) &
+    theme(
+      legend.position = "right"
+    )
+}
 
-## Combine plots for mths 0 to 6 in order of month-since-onset.
-d_mth0_6 = d0 / d3 / d6 +
-  plot_layout(guides = "collect") &
-  scale_size_continuous(
-    name = "Proportion %",
-    limits = c(0, 80),                
-    breaks = c(20, 40, 60, 80),   
-    range = c(1, 2.5)
-  )
-
-## Combine plots for mths 12 to 24 in order of month-since-onset.
-d_mth12_24 = d12 / d18 / d24 +
-  plot_layout(guides = "collect") &
-  scale_size_continuous(
-    name = "Proportion %",
-    limits = c(0, 80),                
-    breaks = c(20, 40, 60, 80),   
-    range = c(1, 2.5)
-  )
+## Create combined plots.
+d_mth0_3 = dend_combine(d0, d3)
+d_mth6_12 = dend_combine(d6, d12)
+d_mth18_24 = dend_combine(d18, d24)
 
 #---- Sort and save the plots ----
 
 ###### Combine the all responses plots #######
-plots_all = hm_all / m_all / d_all +
+plots_all = m_all / d_all +
   plot_layout(
-    heights = c(1, 1, 1.2)
+    heights = c(1, 1.2)
     ) +
   plot_annotation(tag_levels = 'a') & 
-  theme(plot.tag = element_text(size = 10, face = "bold"))
+  theme(
+    plot.tag = element_text(
+      size = font_tag, 
+      face = "bold"))
 
 ###### Save the plots ######
+
+## Function to save plots.
+save_plot = function(filename, plot, width = 170, height = 225){
+  ggsave(
+    filename = filename,
+    plot = plot,
+    width = width,
+    height = height,
+    units = "mm",
+    dpi = 300,
+    device = cairo_pdf
+  )
+}
+
+## Save
+save_plot("Images/hm_all.pdf", hm_all, 120, 105)
 save_plot("Images/plots_all.pdf", plots_all)
 save_plot("Images/hm_mth.pdf", hm_mth)
-save_plot("Images/mds_mth0_6.pdf", m_mth0_6)
-save_plot("Images/mds_mth12_24.pdf", m_mth12_24)
-save_plot("Images/dend_mth0_6.pdf", d_mth0_6)
-save_plot("Images/dend_mth12_24.pdf", d_mth12_24)
+save_plot("Images/mds_mth0_3.pdf", m_mth0_3)
+save_plot("Images/mds_mth6_12.pdf", m_mth6_12)
+save_plot("Images/mds_mth18_24.pdf", m_mth18_24)
+save_plot("Images/dend_mth0_3.pdf", d_mth0_3)
+save_plot("Images/dend_mth6_12.pdf", d_mth6_12)
+save_plot("Images/dend_mth18_24.pdf", d_mth18_24)
